@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "es2023",       // modern JS output (your Node is v26)
+    "module": "nodenext",     // follow Node's own module rules
+    "rootDir": "src",         // your .ts files live here
+    "outDir": "dist",         // compiled .js files go here
+    "types": ["node"],        // TS 6+ loads no global types by default, so name Node's
+    "strict": true,           // full type checking (what companies use)
+    "esModuleInterop": true,  // lets you write: import express from "express"
+    "skipLibCheck": true,     // don't type-check code inside node_modules
+    "sourceMap": true         // error stack traces point at the .ts line
+  },
+  "include": ["src"]
+}
