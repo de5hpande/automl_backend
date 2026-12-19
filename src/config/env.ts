@@ -11,6 +11,12 @@ const envSchema = z.object({
   AWS_REGION: z.string().trim().min(1),
   SES_FROM_EMAIL: z.string().trim().min(1),
   CORS_ORIGINS: z.string().default(""),
+  AI_BACKEND_URL: z
+    .string()
+    .trim()
+    .pipe(z.url())
+    .transform((url) => url.replace(/\/+$/, "")), // no trailing slash: URL + "/sessions" never becomes "//sessions"
+  AI_BACKEND_API_KEY: z.string().trim().min(1),
 });
 
 const parsed = envSchema.safeParse(process.env);

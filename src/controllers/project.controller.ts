@@ -1,8 +1,14 @@
 import type { Request, Response, NextFunction } from "express";
 import { Project, type IDataset, type ProjectDocument } from "../models/project.model";
 import { findOwnedProject } from "../services/project.service";
+import { getSessionView, getDatasetPreview } from "../services/ai.service";
 import { requireUser } from "../utils/requireUser";
-import type { CreateProjectInput, RenameProjectInput } from "../validators/project.validator";
+import { AppError } from "../utils/AppError";
+import {
+  datasetQuerySchema,
+  type CreateProjectInput,
+  type RenameProjectInput,
+} from "../validators/project.validator";
 
 // What the frontend sees about a project (the S3 key stays private)
 interface ProjectView {
@@ -76,8 +82,32 @@ export const getProject = async (
   try {
     const user = requireUser(req);
     const project = await findOwnedProject(req.params.id, user._id);
+    const ai = await getSessionView(project._id.toString()); // null until the first upload
 
-    res.json({ success: true, data: toProjectView(project) });
+    res.json({ success: true, data: { ...toProjectView(project), ai } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ---------- GET /api/projects/:id/dataset?limit=50 ----------
+export const getProjectDataset = async (
+  req: Request<ProjectParams>,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const user = requireUser(req);
+    const project = await findOwnedProject(req.params.id, user._id);
+
+    const query = datasetQuerySchema.safeParse(req.query);
+    if (!query.success) {
+      throw new AppError(query.error.issues[0]?.message ?? "Invalid query", 400);
+    }
+
+    const preview = await getDatasetPreview(project._id.toString(), query.data.limit);
+
+    res.json({ success: true, data: preview });
   } catch (err) {
     next(err);
   }

@@ -6,6 +6,7 @@ import {
   createProject,
   listProjects,
   getProject,
+  getProjectDataset,
   renameProject,
   deleteProject,
 } from "../controllers/project.controller";
@@ -17,5 +18,6 @@ projectRouter.use(userAuth); // every project route needs a logged-in user
 projectRouter.post("/", validateBody(createProjectSchema), createProject);
 projectRouter.get("/", listProjects);
 projectRouter.get("/:id", getProject);
+projectRouter.get("/:id/dataset", getProjectDataset);
 projectRouter.patch("/:id", validateBody(renameProjectSchema), renameProject);
 projectRouter.delete("/:id", deleteProject);
