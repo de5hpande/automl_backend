@@ -32,7 +32,8 @@ export interface AiDatasetPreview {
 
 // ---------- Errors ----------
 
-const AI_TIMEOUT_MS = 30_000; // JSON calls only (streams get their own handling in step 3)
+const AI_TIMEOUT_MS = 30_000; // normal JSON calls
+const AI_STREAM_TIMEOUT_MS = 10 * 60_000; // streams: sandbox code can run for minutes
 
 // Reads the message out of an AI error body: {code, message} from our AI code,
 // or {detail} from FastAPI itself (bad token, invalid body)
@@ -61,7 +62,12 @@ const toAppError = (status: number, body: unknown): AppError => {
   return new AppError("The AI service had a problem. Please try again", 502);
 };
 
-// ---------- The one function that talks to the AI server ----------
+// ---------- Talking to the AI server ----------
+
+const aiHeaders = (): Record<string, string> => ({
+  "Content-Type": "application/json",
+  "X-Internal-Token": env.AI_BACKEND_API_KEY,
+});
 
 // Calls the AI server and returns its JSON as type T.
 // Network problems and AI errors become AppErrors, so callers only handle the happy path.
@@ -74,11 +80,7 @@ const aiRequest = async <T>(
   try {
     response = await fetch(env.AI_BACKEND_URL + path, {
       ...init,
-      headers: {
-        "Content-Type": "application/json",
-        "X-Internal-Token": env.AI_BACKEND_API_KEY,
-        ...init.headers,
-      },
+      headers: { ...aiHeaders(), ...init.headers },
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
@@ -96,6 +98,32 @@ const aiRequest = async <T>(
     throw toAppError(response.status, body);
   }
   return body as T;
+};
+
+// Starts a streaming AI call (chat / approve) and returns the open SSE stream.
+// Errors BEFORE streaming (e.g. 409 "approval pending") are thrown as AppErrors, like aiRequest.
+const openAiStream = async (path: string, body: object): Promise<ReadableStream<Uint8Array>> => {
+  let response: Response;
+  try {
+    response = await fetch(env.AI_BACKEND_URL + path, {
+      method: "POST",
+      headers: aiHeaders(),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(AI_STREAM_TIMEOUT_MS),
+    });
+  } catch (err) {
+    console.error("AI server unreachable:", err instanceof Error ? err.message : err);
+    throw new AppError("The AI service is not available right now", 503);
+  }
+
+  if (!response.ok) {
+    const errorBody: unknown = await response.json().catch(() => null);
+    throw toAppError(response.status, errorBody);
+  }
+  if (!response.body) {
+    throw new AppError("The AI service sent an empty response", 502);
+  }
+  return response.body;
 };
 
 // ---------- What the rest of the app uses ----------
@@ -133,4 +161,26 @@ export const getDatasetPreview = async (
     }
     throw err;
   }
+};
+
+// The body of POST /sessions/{id}/approve (the AI server's ReviewDecision)
+export interface AiReviewDecision {
+  action: "approve" | "reject" | "edit";
+  steps?: Record<string, unknown>[]; // edit a cleaning plan: the new steps
+  code?: string; // edit sandbox code
+  feedback?: string;
+}
+
+export const streamChat = async (
+  sessionId: string,
+  message: string
+): Promise<ReadableStream<Uint8Array>> => {
+  return openAiStream(`/sessions/${sessionId}/chat`, { message });
+};
+
+export const streamApprove = async (
+  sessionId: string,
+  decision: AiReviewDecision
+): Promise<ReadableStream<Uint8Array>> => {
+  return openAiStream(`/sessions/${sessionId}/approve`, decision);
 };

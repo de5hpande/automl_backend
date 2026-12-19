@@ -1,13 +1,21 @@
 import type { Request, Response, NextFunction } from "express";
 import { Project, type IDataset, type ProjectDocument } from "../models/project.model";
 import { findOwnedProject } from "../services/project.service";
-import { getSessionView, getDatasetPreview } from "../services/ai.service";
+import {
+  getSessionView,
+  getDatasetPreview,
+  streamChat,
+  streamApprove,
+} from "../services/ai.service";
 import { requireUser } from "../utils/requireUser";
 import { AppError } from "../utils/AppError";
+import { pipeSse } from "../utils/sse";
 import {
   datasetQuerySchema,
   type CreateProjectInput,
   type RenameProjectInput,
+  type ChatInput,
+  type ApproveInput,
 } from "../validators/project.validator";
 
 // What the frontend sees about a project (the S3 key stays private)
@@ -147,6 +155,42 @@ export const deleteProject = async (
     await project.deleteOne();
 
     res.json({ success: true, message: "Project deleted" });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ---------- POST /api/projects/:id/chat (SSE stream) ----------
+export const chatWithProject = async (
+  req: Request<ProjectParams>,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const user = requireUser(req);
+    const project = await findOwnedProject(req.params.id, user._id);
+    const { message } = req.body as ChatInput;
+
+    const stream = await streamChat(project._id.toString(), message); // throws BEFORE streaming
+    await pipeSse(stream, res); // from here on, errors arrive as SSE events
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ---------- POST /api/projects/:id/approve (SSE stream) ----------
+export const approveProjectChange = async (
+  req: Request<ProjectParams>,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const user = requireUser(req);
+    const project = await findOwnedProject(req.params.id, user._id);
+    const decision = req.body as ApproveInput;
+
+    const stream = await streamApprove(project._id.toString(), decision);
+    await pipeSse(stream, res);
   } catch (err) {
     next(err);
   }

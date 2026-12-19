@@ -15,6 +15,13 @@ export const errorHandler = (
   res: Response,
   _next: NextFunction
 ): void => {
+  // 0. A response (e.g. an SSE stream) has already started: we can't send JSON now, just close it
+  if (res.headersSent) {
+    console.error("Error after the response started:", err);
+    res.end();
+    return;
+  }
+
   // 1. Errors we threw on purpose: new AppError("...", 401)
   if (err instanceof AppError) {
     res.status(err.statusCode).json({ success: false, message: err.message });
