@@ -4,6 +4,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import mongoose from "mongoose";
 import { authRouter } from "./routes/auth.routes";
+import { projectRouter } from "./routes/project.routes";
 import { notFound, errorHandler } from "./middlewares/error";
 
 // This file only BUILDS the app. server.ts starts it.
@@ -26,6 +27,7 @@ app.use(cookieParser());
 
 // Routes
 app.use("/api/auth", authRouter);
+app.use("/api/projects", projectRouter);
 
 // Error handling: always last
 app.use(notFound);
