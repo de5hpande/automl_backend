@@ -20,3 +20,8 @@ export const findOwnedProject = async (
   }
   return project;
 };
+
+// Marks a project as "just used", so it moves to the top of the list (sorted by updatedAt)
+export const touchProject = async (projectId: Types.ObjectId): Promise<void> => {
+  await Project.updateOne({ _id: projectId }, { updatedAt: new Date() }, { timestamps: false });
+};

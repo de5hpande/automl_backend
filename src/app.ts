@@ -1,6 +1,7 @@
 import { corsOrigins } from "./config/env"; // first: loads .env
 import express, { type Request, type Response } from "express";
 import cors from "cors";
+import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import mongoose from "mongoose";
 import { authRouter } from "./routes/auth.routes";
@@ -12,6 +13,7 @@ import { isAiServerUp } from "./services/ai.service";
 export const app = express();
 
 app.set("trust proxy", 1);
+app.use(helmet()); // standard security headers on every response
 
 // Health check: 200 only while MongoDB is connected; also reports the AI server
 app.get("/health", async (_req: Request, res: Response) => {

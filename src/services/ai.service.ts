@@ -184,3 +184,15 @@ export const streamApprove = async (
 ): Promise<ReadableStream<Uint8Array>> => {
   return openAiStream(`/sessions/${sessionId}/approve`, decision);
 };
+
+// Deletes the AI session (chat history, dataset versions). A missing session is fine.
+export const deleteSession = async (sessionId: string): Promise<void> => {
+  try {
+    await aiRequest<void>(`/sessions/${sessionId}`, { method: "DELETE" });
+  } catch (err) {
+    if (err instanceof AppError && err.statusCode === 404) {
+      return; // nothing was ever uploaded: nothing to delete
+    }
+    throw err;
+  }
+};

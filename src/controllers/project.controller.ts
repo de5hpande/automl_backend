@@ -1,11 +1,12 @@
 import type { Request, Response, NextFunction } from "express";
 import { Project, type IDataset, type ProjectDocument } from "../models/project.model";
-import { findOwnedProject } from "../services/project.service";
+import { findOwnedProject, touchProject } from "../services/project.service";
 import {
   getSessionView,
   getDatasetPreview,
   streamChat,
   streamApprove,
+  deleteSession,
 } from "../services/ai.service";
 import { requireUser } from "../utils/requireUser";
 import { AppError } from "../utils/AppError";
@@ -142,7 +143,7 @@ export const renameProject = async (
 };
 
 // ---------- DELETE /api/projects/:id ----------
-// For now this deletes only the MongoDB project. Step 5 also deletes the AI session and the S3 file.
+// Deletes the AI session first, then the project. (The S3 file is added with the upload step.)
 export const deleteProject = async (
   req: Request<ProjectParams>,
   res: Response,
@@ -152,6 +153,9 @@ export const deleteProject = async (
     const user = requireUser(req);
     const project = await findOwnedProject(req.params.id, user._id);
 
+    // AI first: if the AI server is down this throws 503 and the project stays,
+    // so we never lose track of an AI session that still exists
+    await deleteSession(project._id.toString());
     await project.deleteOne();
 
     res.json({ success: true, message: "Project deleted" });
@@ -172,6 +176,7 @@ export const chatWithProject = async (
     const { message } = req.body as ChatInput;
 
     const stream = await streamChat(project._id.toString(), message); // throws BEFORE streaming
+    await touchProject(project._id);
     await pipeSse(stream, res); // from here on, errors arrive as SSE events
   } catch (err) {
     next(err);
@@ -190,6 +195,7 @@ export const approveProjectChange = async (
     const decision = req.body as ApproveInput;
 
     const stream = await streamApprove(project._id.toString(), decision);
+    await touchProject(project._id);
     await pipeSse(stream, res);
   } catch (err) {
     next(err);
